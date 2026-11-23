@@ -42,6 +42,7 @@ Examples of arguments dictionaries can be found in `examples/dictionaries`:
 
 - ELF format
 - x86 architecture
+- aarch64 architecture
 - dynamic binaries (static binaries are not supported)
 - symbols present (namely, no stripping is involved)
 - no obfuscation technique involved
