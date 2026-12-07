@@ -10,6 +10,10 @@ from attack_surface_approximation.arguments_fuzzing.arguments_types import (
     ArgumentsPair,
 )
 from attack_surface_approximation.configuration import Configuration
+from commons.elf_utils import (
+    UnsupportedArchitectureError,
+    detect_binary_arch,
+)
 
 
 class RawQBDIAnalysisResult:
@@ -49,16 +53,23 @@ class QBDIAnalysis:
     __container: docker.api.container
     executable_filename: str
     timeout: int
+    architecture: str
 
     def __init__(self, executable_filename: str, timeout: int) -> None:
+        self.__container = None
         self.executable_filename = executable_filename
         self.timeout = timeout
+        try:
+            self.architecture = detect_binary_arch(executable_filename).value
+        except UnsupportedArchitectureError:
+            self.architecture = Configuration.Toolchain.TARGET_ARCH
 
         self.__docker_client = docker.from_env()
         self.__create_container()
 
-    # def __del__(self) -> None:
-    #     self.__container.remove(force=True)
+    def __del__(self) -> None:
+        if getattr(self, "_QBDIAnalysis__container", None) is not None:
+            self.__container.remove(force=True)
 
     def __touch_nested_folder(self, folder_name: str) -> None:
         try:
@@ -71,6 +82,7 @@ class QBDIAnalysis:
         self.__touch_nested_folder(self.__configuration.HOST_FOLDER)
         self.__touch_nested_folder(self.__configuration.HOST_EXECUTABLE_FOLDER)
         self.__touch_nested_folder(self.__configuration.HOST_RESULTS_FOLDER)
+        os.chmod(self.__configuration.HOST_RESULTS_FOLDER, 0o777)
         shutil.copyfile(
             self.executable_filename, self.__configuration.HOST_EXECUTABLE
         )
@@ -88,7 +100,7 @@ class QBDIAnalysis:
             "qbdi_analysis_scripts/utarray.h",
         )
         self.__container = self.__docker_client.containers.run(
-            self.__configuration.image_tag(),
+            self.__configuration.image_tag(self.architecture),
             command="tail -f /dev/null",
             detach=True,
             tty=True,
@@ -121,14 +133,25 @@ class QBDIAnalysis:
             f"sudo chmod 555 {self.__configuration.CONTAINER_EXECUTABLE}"
         )
 
-        self.__container.exec_run(
+        cmake_res = self.__container.exec_run(
             "cmake .",
             workdir=self.__configuration.CONTAINER_SO_FOLDER,
         )
-        self.__container.exec_run(
+        if cmake_res.exit_code != 0:
+            raise RuntimeError(
+                "cmake failed: "
+                f"{cmake_res.output.decode('utf-8', errors='replace')}"
+            )
+
+        make_res = self.__container.exec_run(
             "make",
             workdir=self.__configuration.CONTAINER_SO_FOLDER,
         )
+        if make_res.exit_code != 0:
+            raise RuntimeError(
+                "make failed: "
+                f"{make_res.output.decode('utf-8', errors='replace')}"
+            )
 
     def create_temp_file_inside_container(self) -> str:
         self.__container.exec_run(
@@ -153,11 +176,11 @@ class QBDIAnalysis:
         stringified_arguments = argument.to_str()
         stdin_avoidance_command = "echo '\n' |" if timeout_retry else ""
 
-        return (  # TODO: {self.__configuration.CONTAINER_EXECUTABLE}
+        return (
             f"timeout {self.timeout} sh -c "
             f"'{stdin_avoidance_command} LD_BIND_NOW=1 "
             "LD_PRELOAD=./libqbdi_tracer.so "
-            "uname "
+            f"{self.__configuration.CONTAINER_EXECUTABLE} "
             f"{stringified_arguments}'"
         )
 
@@ -203,20 +226,21 @@ class QBDIAnalysis:
         argument: ArgumentsPair,
         raw_analysis: RawQBDIAnalysisResult,
         timeout_retry: bool,
-    ) -> bool:
+    ) -> typing.Tuple[RawQBDIAnalysisResult, bool]:
         is_timeout = raw_analysis.exit_code == 124
         if timeout_retry and not is_timeout:
-            return True
+            return raw_analysis, True
         elif not timeout_retry and is_timeout:
-            return self.analyze(argument, timeout_retry=True)
+            retried = self.analyze(argument, timeout_retry=True)
+            return retried, retried.uses_stdin
         else:
-            return False
+            return raw_analysis, False
 
     def analyze(
         self, argument: ArgumentsPair, timeout_retry: bool = False
     ) -> QBDIAnalysisResult:
         raw_analysis = self.__run_analysis(argument, timeout_retry)
-        uses_stdin = self.__detect_stdin_usage(
+        raw_analysis, uses_stdin = self.__detect_stdin_usage(
             argument,
             raw_analysis,
             timeout_retry,
