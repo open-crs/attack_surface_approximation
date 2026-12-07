@@ -8,7 +8,7 @@ version = "0.1.0"
 commons = { path = "../commons", develop = false }
 python = "^3.10"
 pycparser = "^2.21"
-pyelftools = "^0.29"
+pyelftools = "^0.32"
 docker = "^6.1.2"
 rich = "^12.5.1"
 click = "^8.1.3"
