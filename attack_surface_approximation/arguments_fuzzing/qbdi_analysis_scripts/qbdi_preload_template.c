@@ -23,7 +23,11 @@
 
 /* Constants and configuration */
 
+#if defined(__aarch64__)
+#define MIN_MAPPED_ADDRESS 0x0001000000000000UL
+#else
 #define MIN_MAPPED_ADDRESS 0xf0000000UL
+#endif
 #define BLOCKS_USED_IN_HASH 10000
 #define MAX_ARGS_LENGTH 100
 #define OUTPUT_FOLDER "results/"
@@ -129,7 +133,7 @@ static VMAction transfer_execution_callback(VMInstanceRef vm, const VMState *vmS
     unsigned int len;
 
     // Get the context
-    dladdr((void *)QBDI_PC(gprState), &info);  
+    dladdr((void *)QBDI_PC(gprState), &info);
     // Check if the current call is to close
     if (info.dli_sname != NULL && strstr(info.dli_sname, "close") != NULL) {
         directory = opendir(fds_location);

@@ -7,7 +7,7 @@ class Configuration:
         GENERATE_RANDOM_BASELINE_ARGUMENTS = False
 
     class Toolchain:
-        TARGET_ARCH = os.environ.get("OPENCRS_TARGET_ARCH", "x86")
+        TARGET_ARCH = _TARGET_ARCH
         _SUPPORTED_ARCHS = ("x86", "aarch64")
 
         if TARGET_ARCH not in _SUPPORTED_ARCHS:
@@ -15,7 +15,7 @@ class Configuration:
                 "Unsupported OPENCRS_TARGET_ARCH="
                 f"{TARGET_ARCH!r}; expected one of {_SUPPORTED_ARCHS}"
             )
-    
+
     class QBDIAnalysis:
         _IMAGE_TAGS = {
             "x86": "qbdi_args_fuzzing",
