@@ -2,6 +2,7 @@ import os
 
 _TARGET_ARCH = os.environ.get("OPENCRS_TARGET_ARCH", "x86")
 
+
 class Configuration:
     class Fuzzer:
         GENERATE_RANDOM_BASELINE_ARGUMENTS = False
@@ -23,14 +24,9 @@ class Configuration:
         }
 
         @classmethod
-        def image_tag(cls):
+        def image_tag(cls) -> str:
             return cls._IMAGE_TAGS[Configuration.Toolchain.TARGET_ARCH]
 
-        HOST_FOLDER = f"/tmp/qbdi/{_TARGET_ARCH}/"
-        HOST_DICTIONARIES_FOLDER = HOST_FOLDER + "dictionaries/"
-        HOST_EXECUTABLE_FOLDER = HOST_FOLDER + "target/"
-        HOST_EXECUTABLE = HOST_EXECUTABLE_FOLDER + "target"
-        HOST_RESULTS_FOLDER = HOST_FOLDER + "results/"
         CONTAINER_SO_FOLDER = "/home/docker"
         CONTAINER_EXECUTABLE_FOLDER = "/home/docker/target/"
         CONTAINER_EXECUTABLE = CONTAINER_EXECUTABLE_FOLDER + "target"
