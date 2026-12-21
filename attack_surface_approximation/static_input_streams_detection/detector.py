@@ -22,10 +22,17 @@ typedef unsigned char   undefined1;
 typedef unsigned short  undefined2;
 typedef unsigned int    undefined4;
 typedef unsigned long   undefined8;
+typedef unsigned long   undefined16;
 typedef unsigned char   byte;
+typedef unsigned char   uchar;
 typedef unsigned int    uint;
 typedef unsigned long   ulong;
 typedef unsigned short  ushort;
+typedef long long       longlong;
+typedef unsigned long long ulonglong;
+typedef unsigned long   size_t;
+typedef long            ssize_t;
+typedef int             bool;
 typedef void            code;
 typedef struct _IO_FILE FILE;
 """
@@ -82,11 +89,11 @@ class InputStreamsDetector:
 
     def __init__(self, filename: str) -> None:
         if os.path.isfile(filename):
-            given_file = open(filename, "rb")
-            try:
-                ELFFile(given_file)
-            except ELFError as exception:
-                raise NotELFFileException() from exception
+            with open(filename, "rb") as given_file:
+                try:
+                    ELFFile(given_file)
+                except ELFError as exception:
+                    raise NotELFFileException() from exception
 
             self.__filename = filename
         else:
