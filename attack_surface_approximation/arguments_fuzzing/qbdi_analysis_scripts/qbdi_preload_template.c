@@ -23,11 +23,6 @@
 
 /* Constants and configuration */
 
-#if defined(__aarch64__)
-#define MIN_MAPPED_ADDRESS 0x0001000000000000UL
-#else
-#define MIN_MAPPED_ADDRESS 0xf0000000UL
-#endif
 #define BLOCKS_USED_IN_HASH 10000
 #define MAX_ARGS_LENGTH 100
 #define OUTPUT_FOLDER "results/"
@@ -95,7 +90,8 @@ char *encode_command_line(const unsigned char *command, size_t length) {
 static VMAction show_basic_block_callback(VMInstanceRef vm, const VMState* vmState, GPRState* gprState, FPRState* fprState, void* data) {
     size_t start_address, end_address;
     int abstract_address;
-    char parent_segment = -1, i;
+    int parent_segment = -1;
+    size_t i;
 
     // Check if the program reached main
     if (!start_trace) return QBDI_CONTINUE;
@@ -104,17 +100,16 @@ static VMAction show_basic_block_callback(VMInstanceRef vm, const VMState* vmSta
     start_address = vmState->basicBlockStart;
     end_address = vmState->basicBlockEnd;
 
-    // If the end address is in the mapped memory zone, then continue
-    if (end_address >= MIN_MAPPED_ADDRESS)
-        return QBDI_CONTINUE;
-
     // Find the parent segment
     for (i = 0; i < segments_count; i++) {
         if (start_address >= segments[i].start && end_address <= segments[i].end) {
-            parent_segment = i;
+            parent_segment = (int)i;
             break;
         }
     }
+
+    if (parent_segment < 0)
+        return QBDI_CONTINUE;
 
     // Compute the abstract address
     start_address -= segments[parent_segment].start;
@@ -189,7 +184,9 @@ int qbdipreload_on_main(int argc, char **argv) {
         strcat(command_line, argv[i]);
         strcat(command_line, " ");
     }
-    command_line[strlen(command_line) - 1] = '\0';
+    if (strlen(command_line) > 0) {
+        command_line[strlen(command_line) - 1] = '\0';
+    }
 
     return QBDIPRELOAD_NOT_HANDLED;
 }
@@ -197,28 +194,42 @@ int qbdipreload_on_main(int argc, char **argv) {
 void get_segments() {
     qbdi_MemoryMap *maps;
     size_t maps_count;
-    int i;
+    size_t i, seg_idx = 0;
+    char exe_path[4096];
+    ssize_t exe_len = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
 
-    // Get the memory maps
-    maps = qbdi_getCurrentProcessMaps(false, &maps_count);
+    if (exe_len <= 0) {
+        return;
+    }
+    exe_path[exe_len] = '\0';
 
-    // Get the number of executable segments
+    // Get the memory maps with full paths
+    maps = qbdi_getCurrentProcessMaps(true, &maps_count);
+
+    // Get the number of executable segments belonging to the target binary
     for (i = 0; i < maps_count; i++) {
-        if (maps[i].permission >= QBDI_PF_EXEC && maps[i].end < MIN_MAPPED_ADDRESS) {
+        if ((maps[i].permission & QBDI_PF_EXEC) &&
+            maps[i].name != NULL && strcmp(maps[i].name, exe_path) == 0) {
             segments_count++;
         }
     }
 
     // Allocates the segments
-    segments = (segment *)malloc(segments_count * sizeof(segment));
+    if (segments_count > 0) {
+        segments = (segment *)malloc(segments_count * sizeof(segment));
 
-    // Store the segments
-    for (i = 0; i < maps_count; i++) {
-        if (maps[i].permission >= QBDI_PF_EXEC && maps[i].end < MIN_MAPPED_ADDRESS) {
-            segments[i].start = maps[i].start;
-            segments[i].end = maps[i].end;
+        // Store the segments
+        for (i = 0; i < maps_count; i++) {
+            if ((maps[i].permission & QBDI_PF_EXEC) &&
+                maps[i].name != NULL && strcmp(maps[i].name, exe_path) == 0) {
+                segments[seg_idx].start = maps[i].start;
+                segments[seg_idx].end = maps[i].end;
+                seg_idx++;
+            }
         }
     }
+
+    qbdi_freeMemoryMapArray(maps, maps_count);
 }
 
 int qbdipreload_on_run(VMInstanceRef vm, rword start, rword stop) {
@@ -239,7 +250,7 @@ int qbdipreload_on_run(VMInstanceRef vm, rword start, rword stop) {
 int qbdipreload_on_exit(int status) {
     FILE *output_file;
     char hashed[2 * BLOCKS_USED_IN_HASH * sizeof(int)] = {'\0'};
-    char current_hash[2 * sizeof(int)];
+    char current_hash[2 * sizeof(int) + 1];
     char output_filename[2 * MAX_ARGS_LENGTH + sizeof(OUTPUT_FOLDER) + 1] = {'\0'};
     int *p;
     int i = 0;
@@ -255,7 +266,10 @@ int qbdipreload_on_exit(int status) {
     strcat(output_filename, OUTPUT_FOLDER);
     strcat(output_filename, encode_command_line(command_line, strlen(command_line)));
     output_file = fopen(output_filename, "w");
-    fprintf(output_file, "%d %ld %d", utarray_len(blocks), hash(hashed), uses_canaries);
+    if (output_file != NULL) {
+        fprintf(output_file, "%u %lu %d", utarray_len(blocks), hash(hashed), uses_canaries);
+        fclose(output_file);
+    }
 
     return QBDIPRELOAD_NO_ERROR;
 }
