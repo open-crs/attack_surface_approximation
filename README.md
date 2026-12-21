@@ -42,6 +42,7 @@ Examples of arguments dictionaries can be found in `examples/dictionaries`:
 
 - ELF format
 - x86 architecture
+- x86_64 architecture
 - aarch64 architecture
 - dynamic binaries (static binaries are not supported)
 - symbols present (namely, no stripping is involved)
@@ -104,7 +105,7 @@ The argument fuzzer uses [Docker](https://www.docker.com/) for running and [QBDI
    poetry install --only main
    ```
 
-1. Create the `ghidra` and `qbdi_args_fuzzing` Docker images by using the [instructions in the `commons` repository](https://github.com/open-crs/commons?tab=readme-ov-file#setup).
+1. Create the `ghidra`, `qbdi_args_fuzzing` (for 32-bit x86), and `qbdi_args_fuzzing_x86_64` (for 64-bit x86_64) Docker images by using the [instructions in the `commons` repository](https://github.com/open-crs/commons?tab=readme-ov-file#setup).
 
 1. Optionally, generate executables by using the [instructions in the `dataset` repository](https://github.com/open-crs/dataset).
 
@@ -147,7 +148,7 @@ $ head args.txt
 
 #### Detect Input Streams
 
-Use an ELF i386 (32 bit) executable as target for detecting input streams.
+Use an ELF i386 (32-bit) or x86_64 (64-bit) executable as target for detecting input streams. The target architecture is detected automatically from the ELF header (and the matching QBDI container is selected automatically during fuzzing).
 
 For example, you can use one of the executables generated in the [`dataset` repository](https://github.com/open-crs/dataset):
 

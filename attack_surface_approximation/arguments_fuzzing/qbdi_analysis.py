@@ -11,6 +11,10 @@ from attack_surface_approximation.arguments_fuzzing.arguments_types import (
     ArgumentsPair,
 )
 from attack_surface_approximation.configuration import Configuration
+from commons.elf_utils import (
+    UnsupportedArchitectureError,
+    detect_binary_arch,
+)
 
 
 class RawQBDIAnalysisResult:
@@ -50,12 +54,19 @@ class QBDIAnalysis:
     __container: docker.api.container
     executable_filename: str
     timeout: int
+    architecture: str
 
     def __init__(self, executable_filename: str, timeout: int) -> None:
         self.__container = None
         self.__host_folder = None
         self.executable_filename = executable_filename
         self.timeout = timeout
+        try:
+            self.architecture = detect_binary_arch(executable_filename).value
+        except UnsupportedArchitectureError:
+            if "OPENCRS_TARGET_ARCH" not in os.environ:
+                raise
+            self.architecture = Configuration.Toolchain.TARGET_ARCH
 
         self.__docker_client = docker.from_env()
         self.__create_container()
@@ -69,7 +80,7 @@ class QBDIAnalysis:
     def __create_temporary_folder_structure(self) -> None:
         os.makedirs("/tmp/qbdi", exist_ok=True)
         self.__host_folder = tempfile.mkdtemp(
-            prefix=f"{Configuration.Toolchain.TARGET_ARCH}_", dir="/tmp/qbdi"
+            prefix=f"{self.architecture}_", dir="/tmp/qbdi"
         )
         os.chmod(self.__host_folder, 0o755)
         self.__host_executable_folder = os.path.join(
@@ -99,7 +110,7 @@ class QBDIAnalysis:
             "qbdi_analysis_scripts/utarray.h",
         )
         self.__container = self.__docker_client.containers.run(
-            self.__configuration.image_tag(),
+            self.__configuration.image_tag(self.architecture),
             command="tail -f /dev/null",
             detach=True,
             tty=True,
