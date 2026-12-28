@@ -41,7 +41,7 @@ Examples of arguments dictionaries can be found in `examples/dictionaries`:
 ### Limitations
 
 - ELF format
-- x86 architecture
+- x86 (default) and aarch64 architectures
 - dynamic binaries (static binaries are not supported)
 - symbols present (namely, no stripping is involved)
 - no obfuscation technique involved
@@ -105,6 +105,8 @@ The argument fuzzer uses [Docker](https://www.docker.com/) for running and [QBDI
 
 1. Create the `ghidra` and `qbdi_args_fuzzing` Docker images by using the [instructions in the `commons` repository](https://github.com/open-crs/commons?tab=readme-ov-file#setup).
 
+   To fuzz aarch64 targets, also build the `qbdi_args_fuzzing_aarch64` image from the same `commons` instructions. The target architecture is selected through the `OPENCRS_TARGET_ARCH` environment variable (`x86` by default, or `aarch64`), which chooses both the compiler toolchain and the matching QBDI fuzzing image.
+
 1. Optionally, generate executables by using the [instructions in the `dataset` repository](https://github.com/open-crs/dataset).
 
 ## Usage
@@ -146,7 +148,7 @@ $ head args.txt
 
 #### Detect Input Streams
 
-Use an ELF i386 (32 bit) executable as target for detecting input streams.
+Use an ELF executable as target for detecting input streams. Detection is static (via Ghidra), so it is architecture-independent and works on both x86 and aarch64 binaries.
 
 For example, you can use one of the executables generated in the [`dataset` repository](https://github.com/open-crs/dataset):
 
@@ -190,6 +192,12 @@ Several arguments were detected for the given program:
 │ --re string │ STRING_ENABLER │
 │ -mmusl      │      FLAG      │
 └─────────────┴────────────────┘
+```
+
+To fuzz an aarch64 target, export `OPENCRS_TARGET_ARCH=aarch64` first so the aarch64 QBDI image is used:
+
+```console
+$ export OPENCRS_TARGET_ARCH=aarch64
 ```
 
 #### Get Help
