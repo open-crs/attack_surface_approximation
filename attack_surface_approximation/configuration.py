@@ -1,6 +1,6 @@
 import os
 
-_TARGET_ARCH = os.environ.get("OPENCRS_TARGET_ARCH", "x86")
+_TARGET_ARCH = os.environ.get("OPENCRS_TARGET_ARCH") or "x86"
 
 
 class Configuration:
